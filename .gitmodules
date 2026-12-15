@@ -1,0 +1,6 @@
+[submodule "medassistant-web"]
+	path = medassistant-web
+	url = https://github.com/Alexis-Rueda/medassistant-web.git
+[submodule "medassistant-backend"]
+	path = medassistant-backend
+	url = https://github.com/Alexis-Rueda/medassistant.git

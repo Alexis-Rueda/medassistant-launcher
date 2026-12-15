@@ -1,0 +1,25 @@
+{
+    "$schema": "https://opencode.ai/config.json",
+    "mcp": {
+        "playwright": {
+            "type": "local",
+            "command": [
+                "npx",
+                "@playwright/mcp@latest"
+            ],
+            "enabled": true
+        }
+    },
+    "formatter": {
+        "prettier": {}
+    },
+    "experimental": {
+        "hook": {
+            "file_edited": {
+                "*.{ts,tsx,jsx,js}": [
+                    { "command": ["npx", "eslint", "--fix", "$FILE"] }
+                ]
+            }
+        }
+    }
+}
