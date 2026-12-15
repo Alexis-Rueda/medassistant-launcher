@@ -1,0 +1,187 @@
+# Medassistant
+
+Demo médica construida con **Spring AI** (backend) y **Angular** (frontend). Un asistente conversacional con chat, agentes con tools, análisis de documentos y dashboard, protegido con Keycloak.
+
+Este repositorio raíz orquesta dos proyectos como **git submodules** más las specs del flujo de trabajo spec-driven.
+
+## Arquitectura
+
+```
+                        ┌─────────────────────────────────────┐
+                        │         medassistant-web            │
+                        │   Angular 22 · pnpm · signals       │
+                        │   /home  /agent  /analysis  /demo   │
+                        │   Keycloak SSO (check-sso)          │
+                        └────────────────┬────────────────────┘
+                                         │ Bearer token · /api
+                                         ▼
+                        ┌─────────────────────────────────────┐
+                        │        medassistant-backend         │
+                        │  Spring Boot 4.1.1 · Spring AI 2.0.1│
+                        │                                     │
+                        │  controller: Chat · Agent ·         │
+                        │  Analysis · Dashboard · Document ·  │
+                        │  McpDemo                            │
+                        │  agent/orchestrator · tools         │
+                        │  (citas, doctores, pacientes,       │
+                        │   fármacos)                         │
+                        └───────┬──────────────┬──────────────┘
+                                │              │
+              ┌─────────────────┼──────────────┼──────────────────┐
+              ▼                 ▼              ▼                  ▼
+      Postgres (app)     Postgres (Keycloak)  Chroma         Gemini / Ollama
+        :5434                :5433           :8098             (IA)
+```
+
+**Flujo de la demo:** el usuario se autentica en Keycloak → el frontend envía `Bearer` token a `/api` → el backend resuelve el usuario y orquesta el asistente con Spring AI (`ChatClient`, tools, RAG sobre Chroma, memoria de conversación).
+
+## Stack
+
+| Capa | Tecnología |
+| --- | --- |
+| Backend | Java 21, Spring Boot 4.1.1, Spring AI 2.0.1, Lombok |
+| Frontend | Angular 22 (standalone, signals), pnpm 12, Vitest |
+| Auth | Keycloak 26.2.5 (realm `medassistant`) |
+| Datos | PostgreSQL 17 (app + Keycloak), Chroma (embeddings) |
+| IA | Gemini (default/`gemini`), Ollama (local), AWS (producción) |
+| Infra | Docker Compose, Dockerfile (perfil `aws`) |
+
+## Estructura del repositorio
+
+```
+medassistant/
+├── medassistant-backend/   # submodule — Spring Boot (github.com/Alexis-Rueda/medassistant)
+├── medassistant-web/       # submodule — Angular (github.com/Alexis-Rueda/medassistant-web)
+├── specs/                  # specs aprobadas/implementadas (01–07)
+├── AGENTS.md               # instrucciones de ambos proyectos
+├── git-submodules.md       # guía de uso de los submodules
+└── README.md               # este archivo
+```
+
+Cada submódulo tiene su propio README y su propio repo git: los commits se hacen **por proyecto**, nunca en la raíz a menos que cambien submódulos/config.
+
+## Git submodules
+
+Clonar con submódulos:
+
+```bash
+git clone --recurse-submodules https://github.com/<user>/medassistant.git
+```
+
+Si ya clonaste sin ellos:
+
+```bash
+git submodule update --init --recursive
+```
+
+Actualizar referencias a los últimos commits de sus ramas:
+
+```bash
+git submodule update --remote
+```
+
+**Orden importante:** primero actualizar y hacer `push` en el submódulo, después en el repositorio raíz. Al revés se pierden las referencias y hay que resolver conflictos. Detalle completo en [`git-submodules.md`](git-submodules.md).
+
+## Requisitos
+
+- Java 21 + Maven wrapper (incluido)
+- Node.js + pnpm (`corepack enable`)
+- Docker + Docker Compose
+- `GOOGLE_AI_API_KEY` (Gemini) y `GITHUB_TOKEN` (MCP GitHub) para el perfil default
+
+## Puesta en marcha
+
+### 1. Infraestructura
+
+```bash
+cd medassistant-backend
+docker compose up -d
+```
+
+| Servicio | Puerto |
+| --- | --- |
+| Postgres (app) | `5434` |
+| Postgres (Keycloak) | `5433` |
+| Keycloak | `8099` |
+| Chroma | `8098` |
+
+Importa `medassistant-backend/medassistant-realm.json` en Keycloak (realm `medassistant`). Cliente del frontend: `medassitant-client` (el typo es real).
+
+### 2. Backend
+
+```bash
+cd medassistant-backend
+mvnw.cmd spring-boot:run        # Windows — POSIX: ./mvnw spring-boot:run
+```
+
+- Puerto: `8080`
+- Variables de entorno: `GOOGLE_AI_API_KEY`, `GITHUB_TOKEN`
+- El perfil default crea el schema (`ddl-auto: create-drop`) y reseedea datos con `DataLoader` en cada arranque
+- Los MCP stdio de `application.yaml` rutean rutas Windows; en otras máquinas ajustar o deshabilitar
+
+Verificación:
+
+```bash
+mvnw.cmd -q compile
+mvnw.cmd test
+```
+
+### 3. Frontend
+
+```bash
+cd medassistant-web
+cp src/environments/environment.template.ts src/environments/environment.ts
+# completar keycloak.url, keycloak.realm, keycloak.clientId
+pnpm install
+pnpm start                     # http://localhost:4200 — proxy /api → :8080
+```
+
+`src/environments/*` está gitignored (solo existe el template).
+
+### 4. Usuario de prueba (solo desarrollo)
+
+| Usuario | Contraseña | Rol |
+| --- | --- | --- |
+| `gabriel` | `password123` | `PATIENT` (realm `medassistant`) |
+
+## Comandos rápidos
+
+| Proyecto | Comando | Descripción |
+| --- | --- | --- |
+| backend | `mvnw.cmd spring-boot:run` | Servidor dev :8080 |
+| backend | `mvnw.cmd test` | Tests (context-load) |
+| backend | `docker compose up -d` | Infra |
+| frontend | `pnpm start` | Dev server :4200 |
+| frontend | `pnpm build` | Build + typecheck |
+| frontend | `pnpm test` | Vitest |
+| frontend | `pnpm exec prettier --write .` | Formato (no hay linter) |
+
+## Perfiles Spring Boot
+
+| Perfil | Modelos | Persistencia |
+| --- | --- | --- |
+| default | Gemini + Ollama | Chroma + Postgres |
+| `gemini` | Gemini | Chroma + Postgres |
+| `ollama` | Ollama local `:11434` | Chroma + Postgres |
+| `aws` | Gemini | pgvector (`schema-aws.sql`), usado por el Dockerfile |
+
+## Specs
+
+Flujo spec-driven en [`specs/`](specs/): se aprueba el `.md` antes de implementar (`/spec-impl` crea la rama `spec-NN-slug`).
+
+| Spec | Título | Estado |
+| --- | --- | --- |
+| [01](specs/01-presentacion-spring-ai.md) | Presentación web de Spring AI para la demo | Approved |
+| [02](specs/02-sugerencias-chat-demo.md) | Sugerencias de chat por vista para la demo | Implemented |
+| [03](specs/03-vistas-agent.md) | Implementación de las vistas de Agent | Implemented |
+| [04](specs/04-vistas-analysis.md) | Implementación de las vistas de Analysis | Implemented |
+| [05](specs/05-dashboard-home.md) | Dashboard de resumen en la home | Implemented |
+| [06](specs/06-sugerencias-agent-analysis.md) | Sugerencias múltiples con badges en Agent y Analysis | Implemented |
+| [07](specs/07-conversacion-por-vista.md) | Conversación persistente por vista en /agent y /analysis | Implemented |
+
+## Guías del proyecto
+
+- [`AGENTS.md`](AGENTS.md) — convenciones, comandos y reglas de ambos proyectos
+- [`medassistant-backend/README.md`](medassistant-backend/README.md) — detalle del backend
+- [`medassistant-web/README.md`](medassistant-web/README.md) — detalle del frontend (Angular CLI)
+- [`git-submodules.md`](git-submodules.md) — flujo completo de submodules
