@@ -4,6 +4,35 @@ Demo médica construida con **Spring AI** (backend) y **Angular** (frontend). Un
 
 Este repositorio raíz orquesta dos proyectos como **git submodules** más las specs del flujo de trabajo spec-driven.
 
+**¿Nuevo en el proyecto?** Empieza por la guía completa de puesta en marcha: [`docs/setup.md`](docs/setup.md). El resto de este README es referencia rápida.
+
+## Stack
+
+| Capa     | Tecnología                                                                        |
+| -------- | --------------------------------------------------------------------------------- |
+| Backend  | Java 21, Spring Boot 4.1.1, Spring AI 2.0.1, Lombok                               |
+| Frontend | Angular 22 (standalone, signals), pnpm 12, Vitest                                 |
+| Auth     | Keycloak 26.2.5 (realm `medassistant`)                                            |
+| Datos    | PostgreSQL 17 (app + Keycloak), Chroma (embeddings)                               |
+| IA       | Gemini (default/`gemini`), Ollama (local), AWS (producción)                       |
+| Infra    | Docker Compose (global en la raíz + infra del backend), Dockerfile (perfil `aws`) |
+
+## Estructura del repositorio
+
+```
+medassistant/
+├── medassistant-backend/   # submodule — Spring Boot (github.com/Alexis-Rueda/medassistant)
+├── medassistant-web/       # submodule — Angular (github.com/Alexis-Rueda/medassistant-web)
+├── specs/                  # specs aprobadas/implementadas (01–09)
+├── docker-compose.yml      # compose global: infra + backend + frontend
+├── .env.example            # template de variables para docker compose
+├── AGENTS.md               # instrucciones de ambos proyectos
+├── git-submodules.md       # guía de uso de los submodules
+└── README.md               # este archivo
+```
+
+Cada submódulo tiene su propio README y su propio repo git: los commits se hacen **por proyecto**, nunca en la raíz a menos que cambien submódulos/config.
+
 ## Arquitectura
 
 ```
@@ -35,55 +64,6 @@ Este repositorio raíz orquesta dos proyectos como **git submodules** más las s
 
 **Flujo de la demo:** el usuario se autentica en Keycloak → el frontend envía `Bearer` token a `/api` → el backend resuelve el usuario y orquesta el asistente con Spring AI (`ChatClient`, tools, RAG sobre Chroma, memoria de conversación).
 
-## Stack
-
-| Capa     | Tecnología                                                                        |
-| -------- | --------------------------------------------------------------------------------- |
-| Backend  | Java 21, Spring Boot 4.1.1, Spring AI 2.0.1, Lombok                               |
-| Frontend | Angular 22 (standalone, signals), pnpm 12, Vitest                                 |
-| Auth     | Keycloak 26.2.5 (realm `medassistant`)                                            |
-| Datos    | PostgreSQL 17 (app + Keycloak), Chroma (embeddings)                               |
-| IA       | Gemini (default/`gemini`), Ollama (local), AWS (producción)                       |
-| Infra    | Docker Compose (global en la raíz + infra del backend), Dockerfile (perfil `aws`) |
-
-## Estructura del repositorio
-
-```
-medassistant/
-├── medassistant-backend/   # submodule — Spring Boot (github.com/Alexis-Rueda/medassistant)
-├── medassistant-web/       # submodule — Angular (github.com/Alexis-Rueda/medassistant-web)
-├── specs/                  # specs aprobadas/implementadas (01–09)
-├── docker-compose.yml      # compose global: infra + backend + frontend
-├── .env.example            # template de variables para docker compose
-├── AGENTS.md               # instrucciones de ambos proyectos
-├── git-submodules.md       # guía de uso de los submodules
-└── README.md               # este archivo
-```
-
-Cada submódulo tiene su propio README y su propio repo git: los commits se hacen **por proyecto**, nunca en la raíz a menos que cambien submódulos/config.
-
-## Git submodules
-
-Clonar con submódulos:
-
-```bash
-git clone --recurse-submodules https://github.com/<user>/medassistant.git
-```
-
-Si ya clonaste sin ellos:
-
-```bash
-git submodule update --init --recursive
-```
-
-Actualizar referencias a los últimos commits de sus ramas:
-
-```bash
-git submodule update --remote
-```
-
-**Orden importante:** primero actualizar y hacer `push` en el submódulo, después en el repositorio raíz. Al revés se pierden las referencias y hay que resolver conflictos. Detalle completo en [`git-submodules.md`](git-submodules.md).
-
 ## Requisitos
 
 - Docker + Docker Compose (método principal)
@@ -94,7 +74,7 @@ git submodule update --remote
 
 ### Método principal: Docker
 
-Levanta infraestructura, backend y frontend con un solo comando desde la raíz.
+Levanta infraestructura, backend y frontend con un solo comando desde la raíz. Guía completa paso a paso en [`docs/setup.md`](docs/setup.md).
 
 **1. Clona con submódulos** (ver [Git submodules](#git-submodules)).
 
@@ -141,7 +121,7 @@ docker compose down -v       # parar y borrar volumes (regenera datos y realm)
 
 ### Desarrollo local sin Docker
 
-Alternativa para desarrollar con hot-reload (sin containers de app).
+Alternativa para desarrollar con hot-reload (sin containers de app). Detalle completo en [`docs/setup.md`](docs/setup.md).
 
 **1. Infraestructura:**
 
@@ -216,6 +196,28 @@ Tabla maestra de comandos (docker + local). Cada submódulo documenta solo sus p
 | `aws`    | Gemini                | pgvector (`schema-aws.sql`), usado por el Dockerfile |
 
 En el compose global el backend corre con el perfil `default` y MCP desactivado (`SPRING_AI_MCP_CLIENT_ENABLED=false`).
+
+## Git submodules
+
+Clonar con submódulos:
+
+```bash
+git clone --recurse-submodules https://github.com/<user>/medassistant.git
+```
+
+Si ya clonaste sin ellos:
+
+```bash
+git submodule update --init --recursive
+```
+
+Actualizar referencias a los últimos commits de sus ramas:
+
+```bash
+git submodule update --remote
+```
+
+**Orden importante:** primero actualizar y hacer `push` en el submódulo, después en el repositorio raíz. Al revés se pierden las referencias y hay que resolver conflictos. Detalle completo en [`git-submodules.md`](git-submodules.md).
 
 ## Specs
 
