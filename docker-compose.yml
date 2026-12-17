@@ -1,0 +1,89 @@
+# Compose global: infraestructura + backend + frontend en un solo `docker compose up`.
+# La infra (postgres×2, keycloak, chroma) se incluye desde el compose del backend.
+include:
+  - ./medassistant-backend/docker-compose.yml
+
+services:
+  backend:
+    build:
+      context: ./medassistant-backend
+      dockerfile: Dockerfile
+    container_name: medassistant-backend
+    ports:
+      - "8080:8080"
+    environment:
+      # Perfil local (no aws): MCP desactivado y rutas Windows hardcodeadas fuera.
+      SPRING_PROFILES_ACTIVE: default
+      SPRING_AI_MCP_CLIENT_ENABLED: "false"
+      # Overrides hacia los nombres de servicio de esta red.
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-app:5432/medassistant
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_AI_VECTORSTORE_CHROMA_URL: http://chroma:8000
+      # El navegador ve tokens con issuer localhost:8099; las claves JWT se
+      # traen por jwk-set-uri apuntando al servicio keycloak en la red
+      # (interno 8080 — el 8099 es solo el mapeo al host).
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8099/realms/medassistant
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/medassistant/protocol/openid-connect/certs
+      GOOGLE_AI_API_KEY: ${GOOGLE_AI_API_KEY:?GOOGLE_AI_API_KEY es requerida — copiar .env.example a .env}
+      # Sin perfil gemini, la api-key y los modelos se inyectan por env
+      # (mismos valores que application-gemini.yml).
+      SPRING_AI_GOOGLE_GENAI_APIKEY: ${GOOGLE_AI_API_KEY}
+      SPRING_AI_GOOGLE_GENAI_EMBEDDING_APIKEY: ${GOOGLE_AI_API_KEY}
+      SPRING_AI_GOOGLE_GENAI_CHAT_MODEL: gemini-3.1-flash-lite
+      SPRING_AI_GOOGLE_GENAI_EMBEDDING_TEXT_MODEL: gemini-embedding-001
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 90s
+    depends_on:
+      postgres-app:
+        condition: service_healthy
+      postgres-keycloak:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./medassistant-web
+      dockerfile: Dockerfile
+    container_name: medassistant-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Healthchecks de la infra incluida (el compose del backend no los define).
+  postgres-app:
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d medassistant"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  postgres-keycloak:
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  keycloak:
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    healthcheck:
+      # El realm importado debe responder OIDC antes de arrancar el backend.
+      test:
+        [
+          "CMD-SHELL",
+          'exec 3<>/dev/tcp/127.0.0.1/8080; echo -e "GET /realms/medassistant/.well-known/openid-configuration HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3; grep -q "200 OK" <&3',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
